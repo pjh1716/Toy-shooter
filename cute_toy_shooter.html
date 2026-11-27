@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>꼬마 슈터 - 한 판 플레이</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#9ed9ff;font-family:system-ui,'Noto Sans KR',sans-serif;touch-action:none;user-select:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#ui{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 3px #4c6c85}
+.top{display:flex;justify-content:space-between;gap:7px;padding:calc(env(safe-area-inset-top) + 10px) 10px 0}
+.badge{background:#ffffffd9;color:#3c5369;text-shadow:none;border:2px solid #fff;border-radius:16px;padding:7px 10px;font-size:13px;font-weight:900;box-shadow:0 3px 10px #487c9b22}
+#cross{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);width:28px;height:28px;pointer-events:none}
+#cross:before,#cross:after{content:"";position:absolute;background:#fff;outline:1px solid #4d7189;border-radius:2px}#cross:before{width:3px;height:28px;left:12px}#cross:after{height:3px;width:28px;top:12px}
+#bottom{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 12px);left:0;right:0;display:flex;justify-content:flex-end;align-items:end;padding:0 12px;pointer-events:none}
+#toy{pointer-events:auto;position:relative;width:130px;height:86px;border:0;background:transparent;touch-action:manipulation;filter:drop-shadow(0 5px 2px #37648755);padding:0}
+#toy .barrel{position:absolute;right:0;top:15px;width:75px;height:28px;background:#52c7ef;border:4px solid #fff;border-radius:9px 14px 10px 6px;box-shadow:inset 0 -5px #35a7d3}
+#toy .tip{position:absolute;right:-4px;top:21px;width:20px;height:17px;border-radius:5px;background:#ffd55b;border:3px solid #fff}
+#toy .body{position:absolute;left:17px;top:29px;width:74px;height:36px;background:#ff78ad;border:4px solid white;border-radius:13px 10px 10px 12px}
+#toy .handle{position:absolute;left:36px;top:53px;width:30px;height:30px;background:#ff78ad;border:4px solid white;border-top:0;border-radius:0 0 10px 10px;transform:rotate(12deg)}
+#toy .trigger{position:absolute;left:52px;top:48px;width:17px;height:14px;border:3px solid #ffed8a;border-top:0;border-radius:0 0 10px 10px}
+#toy .star{position:absolute;left:23px;top:35px;color:#fff;font-size:17px;text-shadow:none}
+#toy:active{transform:scale(.94)}
+#reload{pointer-events:auto;position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 18px);background:#fff;color:#52718b;border:2px solid #d9f2ff;border-radius:15px;padding:10px 12px;font-weight:900;box-shadow:0 4px 0 #9ac7e4}
+#tip{position:absolute;bottom:112px;left:12px;background:#ffffffd8;color:#45657e;text-shadow:none;border-radius:12px;padding:7px 9px;font-size:11px;font-weight:800;max-width:58%}
+#toast{position:absolute;top:24%;left:50%;transform:translateX(-50%);opacity:0;color:#fffbac;font-weight:1000;font-size:24px;transition:opacity .1s}
+#overlay{pointer-events:auto;position:absolute;inset:0;background:#5c9cc544;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{width:min(390px,95%);border-radius:26px;background:#fff;border:5px solid #d9f4ff;padding:22px;text-align:center;color:#44627c;text-shadow:none;box-shadow:0 12px 0 #7bb4d6,0 20px 40px #315d7c55}
+.card h1{margin:0 0 8px;font-size:25px;color:#ff6e9f}.card p{line-height:1.5;font-size:14px;margin:8px 0}
+#start{border:0;border-radius:15px;background:#ffcf55;color:#654b1c;font-weight:1000;font-size:18px;padding:14px 20px;width:100%;box-shadow:0 4px 0 #e4a834;margin-top:10px}
+.hidden{display:none!important}
+</style></head><body>
+<canvas id="game"></canvas>
+<div id="ui">
+<div class="top"><div class="badge">⭐ 점수 <span id="score">0</span></div><div class="badge">⏱ <span id="time">45</span></div><div class="badge">✨ 콤보 <span id="combo">0</span></div><div class="badge">🫧 탄 <span id="ammo">10</span></div></div>
+<div id="cross"></div><div id="toast">명중!</div><div id="tip">표적을 직접 톡 터치!<br>드래그하면 조준점이 따라가요</div>
+<button id="reload">🔄 재장전</button>
+<div id="bottom"><button id="toy" aria-label="장난감 총 발사"><span class="barrel"></span><span class="tip"></span><span class="body"></span><span class="handle"></span><span class="trigger"></span><span class="star">★</span></button></div>
+<div id="overlay"><div class="card"><h1>🏡 꼬마 슈터</h1><p>알록달록한 장난감 훈련장!<br>창문과 문에서 귀여운 표적이 나타나요.</p><p><b>표적을 손가락으로 톡!</b><br>화면을 드래그해 조준하고,<br>장난감 총 버튼을 눌러도 발사돼요.</p><p>한 판 45초 · 탄 10개 · 재장전</p><button id="start">한 판 시작!</button></div></div></div>
+<script>
+(()=>{const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),el=id=>document.getElementById(id);
+let w,h,scale,active=false,score=0,combo=0,time=45,ammo=10,last=0,spawnClock=0,targets=[],aim={x:0,y:0},drag=null,shotFlash=0,shake=0;
+function resize(){scale=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=w*scale;canvas.height=h*scale;ctx.setTransform(scale,0,0,scale,0,0)}resize();addEventListener('resize',resize);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function makeTarget(){let spots=[{x:.22,y:.37},{x:.5,y:.32},{x:.78,y:.37},{x:.32,y:.55},{x:.68,y:.55}];let spot=spots[Math.floor(Math.random()*spots.length)];targets.push({x:w*spot.x,y:h*spot.y,baseX:w*spot.x,baseY:h*spot.y,r:Math.max(23,Math.min(36,w*.075)),phase:Math.random()*6,move:rnd(10,35),speed:rnd(1.5,3),life:rnd(3.8,6),alive:true,kind:Math.random()<.25?'bonus':'normal',pop:0})}
+function start(){score=combo=0;time=45;ammo=10;spawnClock=0;targets=[];aim={x:0,y:0};for(let i=0;i<4;i++)makeTarget();active=true;el('overlay').classList.add('hidden');hud()}
+function hud(){el('score').textContent=score;el('combo').textContent=combo;el('time').textContent=Math.ceil(time);el('ammo').textContent=ammo}
+el('start').onclick=start;
+function rounded(x,y,ww,hh,r,fill){ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,ww,hh,r);ctx.fill()}
+function building(x,y,ww,hh,color,trim){rounded(x,y,ww,hh,10,color);rounded(x+5,y+5,ww-10,hh-10,8,trim)}
+function drawScene(now){let t=now/1000;
+ // sky, cheerful clouds
+ let sky=ctx.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#80d2ff');sky.addColorStop(1,'#d5f3ff');ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+ for(let i=0;i<5;i++){let cx=(i*w*.28+((t*7)%w))%w;drawCloud(cx,h*.13+i*25, .8+i*.15)}
+ // stylized cute town training street, perspective
+ ctx.fillStyle='#b7e7ff';ctx.fillRect(0,h*.44,w,h*.56);
+ // left building and right building facades
+ building(-w*.16,h*.2,w*.52,h*.57,'#ffbd8a','#ffe1b9');
+ building(w*.65,h*.18,w*.52,h*.59,'#b9a5ff','#ded5ff');
+ // center back building
+ building(w*.19,h*.18,w*.62,h*.35,'#7cc9ad','#b9efda');
+ // windows decorative, with colored frames
+ for(let side of [{x:-w*.08,y:h*.27},{x:w*.72,y:h*.25}])for(let row=0;row<2;row++)for(let col=0;col<2;col++){let xx=side.x+col*w*.18,yy=side.y+row*h*.2;rounded(xx,yy,w*.105,h*.13,8,'#fff6d8');rounded(xx+5,yy+5,w*.105-10,h*.13-10,6,'#86d9ff');ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(xx+w*.052,yy+5);ctx.lineTo(xx+w*.052,yy+h*.13-5);ctx.moveTo(xx+5,yy+h*.065);ctx.lineTo(xx+w*.105-5,yy+h*.065);ctx.stroke()}
+ // center building windows and doorway
+ for(let col=0;col<3;col++){let xx=w*.25+col*w*.16;rounded(xx,h*.24,w*.1,h*.12,8,'#fff3d2');rounded(xx+4,h*.245,w*.1-8,h*.11,6,'#7fd2f7');}
+ rounded(w*.43,h*.4,w*.14,h*.13,8,'#fff0c5');rounded(w*.445,h*.415,w*.11,h*.115,5,'#c28b69');
+ // sidewalk + road
+ ctx.fillStyle='#ffe4aa';ctx.fillRect(0,h*.62,w,h*.06);ctx.fillStyle='#83c9d6';ctx.fillRect(0,h*.68,w,h*.32);
+ ctx.strokeStyle='#d6f7ff';ctx.lineWidth=3;ctx.setLineDash([16,15]);ctx.beginPath();ctx.moveTo(w*.5,h*.69);ctx.lineTo(w*.5,h);ctx.stroke();ctx.setLineDash([]);
+ // targets in windows / doorway, cute target with face
+ targets.forEach(a=>{if(!a.alive)return;let bob=Math.sin(t*a.speed+a.phase)*a.move;let x=a.baseX+bob;let y=a.baseY+Math.cos(t*2+a.phase)*5;let r=a.r;
+ ctx.save();ctx.translate(x,y);ctx.scale(1,a.pop?1.12:1);
+ // soft shadow
+ ctx.fillStyle='#385c7725';ctx.beginPath();ctx.ellipse(0,r*1.1,r*.8,r*.22,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=a.kind==='bonus'?'#ffda59':'#ff8fba';ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+ ctx.fillStyle=a.kind==='bonus'?'#fff2a2':'#ffe7f2';ctx.beginPath();ctx.arc(0,0,r*.68,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle=a.kind==='bonus'?'#ffab33':'#ff5f94';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,r*.42,0,Math.PI*2);ctx.stroke();
+ // cute face dots and smile
+ ctx.fillStyle='#4b5870';ctx.beginPath();ctx.arc(-r*.18,-r*.08,2.5,0,Math.PI*2);ctx.arc(r*.18,-r*.08,2.5,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#4b5870';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,r*.1,r*.12,0,Math.PI);ctx.stroke();
+ ctx.fillStyle='#ff91ae';ctx.beginPath();ctx.arc(-r*.35,r*.13,r*.1,0,Math.PI*2);ctx.arc(r*.35,r*.13,r*.1,0,Math.PI*2);ctx.fill();
+ ctx.restore();a.screen={x,y,r:r*1.06};
+ });
+ // foreground faux depth hands/gun removed: toy pistol button is the visible control
+}
+function drawCloud(x,y,s){ctx.fillStyle='#ffffffb9';ctx.beginPath();ctx.arc(x,y,19*s,0,Math.PI*2);ctx.arc(x+18*s,y-8*s,24*s,0,Math.PI*2);ctx.arc(x+39*s,y,18*s,0,Math.PI*2);ctx.fill()}
+function fireAt(x,y){if(!active)return;if(ammo<=0){toast('탄이 없어요! 재장전');return}ammo--;shotFlash=.12;let target=null,nearest=Infinity;targets.forEach(a=>{if(!a.alive||!a.screen)return;let d=Math.hypot(x-a.screen.x,y-a.screen.y);if(d<a.screen.r&&d<nearest){nearest=d;target=a}});
+ if(target){target.alive=false;combo++;let pts=target.kind==='bonus'?250:100+Math.min(combo*15,90);score+=pts;toast(target.kind==='bonus'?'반짝 보너스! +'+pts:'맞았다! +'+pts)}else{combo=0;toast('앗, 빗나갔어요!')}hud()}
+function toast(s){let e=el('toast');e.textContent=s;e.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.opacity=0,550)}
+canvas.addEventListener('pointerdown',e=>{if(!active)return;drag={x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY};canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(!drag||!active)return;let dx=e.clientX-drag.x,dy=e.clientY-drag.y;aim.x+=dx;aim.y+=dy;drag.x=e.clientX;drag.y=e.clientY});
+canvas.addEventListener('pointerup',e=>{if(!drag||!active)return;let moved=Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY);if(moved<12){fireAt(e.clientX,e.clientY)}drag=null});canvas.addEventListener('pointercancel',()=>drag=null);
+el('toy').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();fireAt(w/2+aim.x,h*.48+aim.y)});
+el('reload').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(!active)return;ammo=10;hud();toast('장전 완료!')});
+function finish(){active=false;el('overlay').classList.remove('hidden');el('overlay').innerHTML=`<div class="card"><h1>🎉 한 판 끝!</h1><p>점수 <b>${score}</b><br>연속 명중 <b>${combo}</b>회</p><p>다시 플레이해 볼까요?</p><button id="start">한 판 더!</button></div>`;el('start').onclick=start}
+function loop(now){let dt=Math.min(.05,(now-last)/1000||0);last=now;if(active){time-=dt;spawnClock-=dt;targets.forEach(a=>{a.life-=dt;if(a.life<1.2)a.pop=1});targets=targets.filter(a=>a.alive&&a.life>0);if(spawnClock<=0&&targets.length<5){makeTarget();spawnClock=rnd(.7,1.15)}if(time<=0){time=0;hud();finish()}else hud()}drawScene(now);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+})();
+</script></body></html>
